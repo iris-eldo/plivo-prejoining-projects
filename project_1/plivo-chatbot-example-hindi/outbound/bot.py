@@ -46,7 +46,7 @@ async def run_bot(transport: BaseTransport, handle_sigint: bool):
         auth_token=os.environ["PLIVO_AUTH_TOKEN"],
         settings=PlivoTTSService.Settings(
             voice="6uWzc4xFj31t4jNJUaED", #changed to Hindi voice Meera
-            language="hi"
+            language="hi",
         )
     )
 

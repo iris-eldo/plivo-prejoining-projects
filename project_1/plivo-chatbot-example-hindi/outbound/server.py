@@ -237,11 +237,11 @@ async def get_answer_xml(
         # Generate XML response for Plivo
         xml_content = f"""<?xml version="1.0" encoding="UTF-8"?>
         <Response>
-            <Speak> Hello, how are you? This is a test call from Plivo. </Speak>
+            <Speak> Hello. This is a test call for outbound calls. </Speak>
             <Stream bidirectional="true" keepCallAlive="true" contentType="audio/x-mulaw;rate=8000">
                 {ws_url}
             </Stream>
-            <Speak> The stream is over. </Speak>
+            <Speak> The stream is over for outbound calls. </Speak>
             
         </Response>"""
 
