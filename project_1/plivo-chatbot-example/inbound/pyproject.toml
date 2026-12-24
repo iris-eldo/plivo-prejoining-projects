@@ -5,7 +5,7 @@ description = "Plivo dial-in example for Pipecat"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-  "pipecat-ai[cartesia,deepgram,google,openai,runner,silero,websocket]>=1.19.0",
+  "pipecat-ai[cartesia,deepgram,google,openai,plivo,runner,silero,websocket]>=1.19.0",
   "pipecatcloud>=1.2.0",
 ]
 
