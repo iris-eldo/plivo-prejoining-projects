@@ -1,0 +1,14 @@
+# secrets
+.env
+.env.*
+!env.example
+
+# environments / caches
+.venv/
+__pycache__/
+*.log
+.DS_Store
+.vscode/
+
+# local reference clone (not part of this repo)
+pipecat-examples/
