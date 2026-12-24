@@ -16,7 +16,7 @@ from pipecat.processors.aggregators.llm_response_universal import (
 )
 from pipecat.runner.types import RunnerArguments
 from pipecat.runner.utils import create_transport
-from pipecat.services.cartesia.tts import CartesiaTTSService
+from pipecat.services.plivo.tts import PlivoTTSService
 from pipecat.services.deepgram.stt import DeepgramSTTService
 from pipecat.services.google.llm import GoogleLLMService
 from pipecat.transports.base_transport import BaseTransport
@@ -29,7 +29,7 @@ async def run_bot(transport: BaseTransport, handle_sigint: bool):
     llm = GoogleLLMService(
         api_key=os.getenv("GOOGLE_API_KEY"),
         settings=GoogleLLMService.Settings(
-            model="gemini-3.5-flash",
+            model="gemini-3.5-flash-lite",
             system_instruction=(
                 "You are a friendly assistant. "
                 "Your responses will be read aloud, so keep them concise and conversational. "
@@ -41,10 +41,11 @@ async def run_bot(transport: BaseTransport, handle_sigint: bool):
 
     stt = DeepgramSTTService(api_key=os.getenv("DEEPGRAM_API_KEY"))
 
-    tts = CartesiaTTSService(
-        api_key=os.getenv("CARTESIA_API_KEY"),
-        settings=CartesiaTTSService.Settings(
-            voice="71a7ad14-091c-4e8e-a314-022ece01c121",  # British Reading Lady
+    tts = PlivoTTSService(
+        auth_id=os.environ["PLIVO_AUTH_ID"],
+        auth_token=os.environ["PLIVO_AUTH_TOKEN"],
+        settings=PlivoTTSService.Settings(
+            voice="lC7qzMoRE7SSjaNCVeff", #inherited UK voice
         ),
     )
 
