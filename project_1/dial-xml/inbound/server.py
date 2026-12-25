@@ -128,7 +128,8 @@ async def start_call(
         {websocket_url}
     </Stream>
   
-   <Dial callerId="{plivo_num}" timeout="30">
+  
+   <Dial callerId="{plivo_num}" timeout="30" action="https://{host}/dial-action", callbackUrl="https://{host}/dial-events", callbackMethod="POST">
         <Number>{human_num}</Number>
     </Dial>
     <Speak> The stream has ended.</Speak>
@@ -217,7 +218,7 @@ async def dial_action(
     ALegUUID = form.get("DialALegUUID")
     BLegUUID = form.get("DialBLegUUID")
     
-    if hangupCause == "completed":
+    if status == "completed":
         xml = f"""<?xml version="1.0" encoding="UTF-8"?>
             <Response> 
                 <Speak> The call is starting now. Thank you. </Speak>
