@@ -127,12 +127,10 @@ async def start_call(
     <Stream bidirectional="true" keepCallAlive="true" contentType="audio/x-mulaw;rate=8000">
         {websocket_url}
     </Stream>
-  
-  
-   <Dial callerId="{plivo_num}" timeout="30" action="https://{host}/dial-action", callbackUrl="https://{host}/dial-events", callbackMethod="POST">
+
+   <Dial callerId="{plivo_num}" timeout="30" action="https://{host}/dial-action" callbackUrl="https://{host}/dial-events" callbackMethod="POST">
         <Number>{human_num}</Number>
     </Dial>
-    <Speak> The stream has ended.</Speak>
 </Response>"""
     print(f"Generated XML: {xml}")
     return Response(content=xml, media_type="application/xml")
@@ -198,7 +196,7 @@ async def fakehuman(
     # Build XML without extraHeaders (using query parameters instead)
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>
     <Response>
-        <Speak> Hi this is the human agent. This simulates a human speaking</Speak>
+        <Speak> Hi this is the human agent. This simulates a human speaking. There will be a pause before the agent hangs up.</Speak>
         <Wait length = "10"/>
         <Speak> Human agent hanging up now. </Speak>
     </Response>"""
@@ -221,7 +219,7 @@ async def dial_action(
     if status == "completed":
         xml = f"""<?xml version="1.0" encoding="UTF-8"?>
             <Response> 
-                <Speak> The call is starting now. Thank you. </Speak>
+                <Speak> The call is ending. Thank you. </Speak>
             </Response>"""
     else:
         xml = f"""<?xml version="1.0" encoding="UTF-8"?>
