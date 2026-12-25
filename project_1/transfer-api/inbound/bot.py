@@ -5,6 +5,7 @@
 #
 
 import os
+import aiohttp # since the bot has to make an HTTP request to Plivo and this is the async way to do that. it is alreayd installed on pipecat
 from asyncio.transports import BaseTransport
 
 from dotenv import load_dotenv
@@ -36,7 +37,7 @@ from pipecat.services.llm_service import FunctionCallParams
 load_dotenv()
 
 
-async def run_bot(transport: BaseTransport, handle_sigint: bool):
+async def run_bot(transport: BaseTransport, handle_sigint: bool, call_id:str): #add call_id for Transfer API because you need to know which call to transfer too since the URL must contain the call's ID for inbound calls
     llm = GoogleLLMService(
         api_key=os.getenv("GOOGLE_API_KEY"),
         settings=GoogleLLMService.Settings(
@@ -96,10 +97,31 @@ async def run_bot(transport: BaseTransport, handle_sigint: bool):
             {"status": "transferring"},
             properties=FunctionCallResultProperties(run_llm=False), #We don't want gemini to speak after transfering the call 
         )
-
-   
-        await worker.queue_frames([TTSSpeakFrame("Connecting you to a human agent now.")]) #type of DataFrame and if a user interrupts then any pending data frames are discarded so that the new input can be handled immediately. Skips the LLM and goes straight into Koyal TTS
-        await worker.queue_frames([EndFrame()])   #type of ControlFrame that singal processing boundaries nad configuration changes
+        auth_id = os.getenv("PLIVO_AUTH_ID")
+        auth_token = os.getenv("PLIVO_AUTH_TOKEN")
+        public_host = os.getenv("PUBLIC_HOST")
+        
+        url = f"https://api.plivo.com/v1/Account/{auth_id}/Call/{call_id}/"
+        data = {
+            "legs": "aleg",
+            "aleg_url": f"https://{public_host}/transfer-xml", #where plivo fetches the new XM 
+            "aleg_method": "POST",
+        }
+        
+        #https://docs.aiohttp.org/en/stable/client_quickstart.html
+        async with aiohttp.ClientSession() as session: #opens a session -> connection manager for making HTTP requests#closes by itself when the block ends
+            async with session.post(  #asks Plivo to do something by sending POST
+                url, 
+                auth=aiohttp.BasicAuth(auth_id, auth_token),  #logs me into Plivo
+                json=data, #data dictionary defined above
+            )as resp:
+                print(f"TRANSFER_API status={resp.status} body={await resp.text()}")
+            await worker.queue_frames([EndFrame()])
+        
+        
+        
+        # await worker.queue_frames([TTSSpeakFrame("Connecting you to a human agent now.")]) #type of DataFrame and if a user interrupts then any pending data frames are discarded so that the new input can be handled immediately. Skips the LLM and goes straight into Koyal TTS
+        # await worker.queue_frames([EndFrame()])   #type of ControlFrame that singal processing boundaries nad configuration changes
     
     llm.register_function("transfer_to_human", transfer_to_human) #runs once when the bot start. connection between gemini and code. hwen LLM calls "transfer_to_human" call this funciton
     
@@ -114,7 +136,7 @@ async def run_bot(transport: BaseTransport, handle_sigint: bool):
         )
        
         await worker.queue_frames([LLMRunFrame()]) #triggers the LLM to speak now intead of waiting for the caller which it normally does
-       
+      
     @transport.event_handler("on_client_disconnected")
     async def on_client_disconnected(transport, client):
         await runner.cancel() #internally sends a CancelFram through pipeline
@@ -164,7 +186,7 @@ async def bot(runner_args: RunnerArguments):
         ),
     )
 
-    await run_bot(transport, runner_args.handle_sigint) 
+    await run_bot(transport, runner_args.handle_sigint, call_id) 
 
 
 if __name__ == "__main__":

@@ -127,7 +127,7 @@ async def start_call(
     <Stream bidirectional="true" keepCallAlive="true" contentType="audio/x-mulaw;rate=8000">
         {websocket_url}
     </Stream>
-
+    <Speak> The stream has ended.</Speak>
    
 </Response>"""
     print(f"Generated XML: {xml}")
@@ -143,7 +143,7 @@ async def transfer_xml(request: Request): #you get the raw websocket data same a
     
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>
     <Response>
-        <Speak>Transfering your call now.</Speak>
+        <Speak>Transferring your call now.</Speak>
         <Dial callerId="{plivo_num}" timeout="30" action="https://{host}/dial-action" callbackUrl="https://{host}/dial-events" callbackMethod="POST">
             <Number>{human_num}</Number>
         </Dial>
