@@ -14,6 +14,7 @@ import uvicorn
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
 from starlette.responses import Response
+from bot import bot
 
 # Load environment variables from .env file
 load_dotenv()
@@ -116,20 +117,140 @@ async def start_call(
         raise HTTPException(status_code=400, detail="Unable to determine server host")
 
     websocket_url = get_websocket_url(host, body_data if body_data else None)
-
+    plivo_num=os.getenv("PLIVO_PHONE_NUMBER")
+    human_num=os.getenv("HUMAN_PHONE_NUMBER")
+    
     # Build XML without extraHeaders (using query parameters instead)
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <Response>
     <Speak> The stream has started.</Speak>
-  <Stream bidirectional="true" keepCallAlive="true" contentType="audio/x-mulaw;rate=8000">
-    {websocket_url}
-  </Stream>
-  <Speak> The stream has ended.</Speak>
+    <Stream bidirectional="true" keepCallAlive="true" contentType="audio/x-mulaw;rate=8000">
+        {websocket_url}
+    </Stream>
+  
+   <Dial callerId="{plivo_num}" timeout="30">
+        <Number>{human_num}</Number>
+    </Dial>
+    <Speak> The stream has ended.</Speak>
 </Response>"""
     print(f"Generated XML: {xml}")
     return Response(content=xml, media_type="application/xml")
 
+@app.get("/fake-human")
+async def fakehuman(
+    request: Request,
+    # Optional Plivo parameters that are automatically passed by Plivo
+    CallUUID: str = Query(None, description="Plivo call UUID"),
+    From: str = Query(None, description="Caller's phone number"),
+    To: str = Query(None, description="Called phone number"),
+):
+    """
+    Returns XML for Plivo to start WebSocket streaming with call information
 
+    Agent and organization names are configured via environment variables:
+    - AGENT_NAME: Your deployed agent name
+    - ORGANIZATION_NAME: Your Pipecat Cloud organization
+
+    For local development, set ENV=local in your .env file.
+    For production, set ENV=production with AGENT_NAME and ORGANIZATION_NAME.
+
+    Optional parameters (automatically passed by Plivo):
+    - CallUUID, From, To
+
+    Example webhook URL: https://your-domain.com/
+    """
+    print("GET Plivo XML")
+
+    # Create body data with phone numbers only
+    body_data = {}
+
+    # Always include phone numbers if available
+    if From:
+        body_data["from"] = From
+    if To:
+        body_data["to"] = To
+
+    # Log call details
+    if CallUUID:
+        print(f"Plivo inbound call: {From} → {To}, UUID: {CallUUID}")
+        if body_data:
+            print(f"Body data: {body_data}")
+
+    # Validate environment configuration
+    env = os.getenv("ENV", "local").lower()
+    if env == "production":
+        if not os.getenv("AGENT_NAME") or not os.getenv("ORGANIZATION_NAME"):
+            raise HTTPException(
+                status_code=500,
+                detail="AGENT_NAME and ORGANIZATION_NAME must be set for production deployment",
+            )
+
+    # Get request host and construct WebSocket URL with body data
+    host = request.headers.get("host")
+    if not host:
+        raise HTTPException(status_code=400, detail="Unable to determine server host")
+
+    websocket_url = get_websocket_url(host, body_data if body_data else None)
+    plivo_num=os.getenv("PLIVO_PHONE_NUMBER")
+    human_num=os.getenv("HUMAN_PHONE_NUMBER")
+    
+    # Build XML without extraHeaders (using query parameters instead)
+    xml = f"""<?xml version="1.0" encoding="UTF-8"?>
+    <Response>
+        <Speak> Hi this is the human agent. This simulates a human speaking</Speak>
+        <Wait length = "10"/>
+        <Speak> Human agent hanging up now. </Speak>
+    </Response>"""
+    print(f"Generated XML: {xml}")
+    return Response(content=xml, media_type="application/xml")
+
+
+@app.post("/dial-action")
+async def dial_action(
+    request : Request # tells API to give you the full request object
+):    
+    form = await request.form() # form data converted into dictionary-like object, and wait for this to finish 
+    
+    status = form.get("DialStatus") #the Dial Action URL Parameters defined in https://www.plivo.com/docs/voice/xml/routing
+    rang = form.get("DialRingStatus")
+    hangupCause = form.get("DialHangupCause")
+    ALegUUID = form.get("DialALegUUID")
+    BLegUUID = form.get("DialBLegUUID")
+    
+    if hangupCause == "completed":
+        xml = f"""<?xml version="1.0" encoding="UTF-8"?>
+            <Response> 
+                <Speak> The call is starting now. Thank you. </Speak>
+            </Response>"""
+    else:
+        xml = f"""<?xml version="1.0" encoding="UTF-8"?>
+            <Response> 
+                <Speak> Sorry something has gone wrong. Ending the call. </Speak>
+            </Response>"""
+    return Response(content = xml, media_type="application/xml")
+
+@app.post("/dial-events")
+async def dial_status(
+    request : Request # tells API to give you the full request object
+):    
+    form = await request.form() # form data converted into dictionary-like object, and wait for this to finish 
+    
+    action = form.get("DialStatus") #the Dial Action URL Parameters defined in https://www.plivo.com/docs/voice/xml/routing
+    BStatus = form.get("DialBLegStatus")
+    ALegUUID = form.get("DialALegUUID")
+    BLegUUID = form.get("DialBLegUUID")
+    BDuration = form.get("DialBLegDuration")
+    BBillDuration = form.get("DialBLegBillDuration")
+    BFrom = form.get("DialBLegFrom")
+    BTo = form.get("DialBLegTo")
+    BHangupCauseName = form.get("DialBLegHangupCauseName")
+    BHangupCauseCode = form.get("DialBLegHangupCauseCode")
+    BHangupSource = form.get("DialBLegHangupSource")
+     
+    print(f"DIAL_EVENT action={action} BStatus={BStatus} ALegUUID={ALegUUID} BLegUUID={BLegUUID} BDuration={BDuration} BBillDuration={BBillDuration} BFrom={BFrom} BTo={BTo} BHangupCauseName={BHangupCauseName} BHangupCauseCode={BHangupCauseCode} BHangupSource={BHangupSource}")
+    
+    return Response() #return Reponse without an xml 
+        
 @app.websocket("/ws")
 async def websocket_endpoint(
     websocket: WebSocket,
@@ -168,7 +289,7 @@ async def websocket_endpoint(
         # TODO: When WebSocketRunnerArguments supports body, add it here:
         # runner_args = WebSocketRunnerArguments(websocket=websocket, body=body_data)
 
-        await bot(runner_args)
+        await bot(runner_args) #runs the runner and gives it the raw WebSocket arguments
 
     except Exception as e:
         print(f"Error in WebSocket endpoint: {e}")

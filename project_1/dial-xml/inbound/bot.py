@@ -10,6 +10,8 @@ from asyncio.transports import BaseTransport
 from dotenv import load_dotenv
 from loguru import logger
 from pipecat.frames.frames import LLMRunFrame
+from pipecat.frames.frames import TTSSpeakFrame
+from pipecat.frames.frames import EndFrame
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.processors.aggregators.llm_context import LLMContext
@@ -23,6 +25,9 @@ from pipecat.services.deepgram.stt import DeepgramSTTService
 from pipecat.services.google.llm import GoogleLLMService
 from pipecat.transports.base_transport import BaseTransport
 from pipecat.workers.runner import WorkerRunner
+from pipecat.runner.utils import parse_telephony_websocket
+from pipecat.serializers.plivo import PlivoFrameSerializer
+from pipecat.transports.websocket.fastapi import FastAPIWebsocketParams, FastAPIWebsocketTransport
 
 load_dotenv()
 
@@ -65,7 +70,7 @@ async def run_bot(transport: BaseTransport, handle_sigint: bool):
         ]
     )
 
-    worker = PipelineWorker(
+    worker = PipelineWorker( #switches on the pipeline and runs it, switches it off
         pipeline,
         params=PipelineParams(
             audio_in_sample_rate=8000,
@@ -73,20 +78,23 @@ async def run_bot(transport: BaseTransport, handle_sigint: bool):
         ),
     )
 
-    runner = WorkerRunner(handle_sigint=handle_sigint)
+    runner = WorkerRunner(handle_sigint=handle_sigint) #can host several workers, and starts them 
     await runner.add_workers(worker)
-
-    @transport.event_handler("on_client_connected")
-    async def on_client_connected(transport, client):
+ 
+    @transport.event_handler("on_client_connected") #event handlers are fucntions you register with transport and the transport calls it automatically when something happens on the WebSocket
+    async def on_client_connected(transport, client): #2 argumetns: itself and the client on the other end of WebSocket
         # Kick off the conversation.
         context.add_message(
-            {"role": "developer", "content": "Please introduce yourself to the user."}
+            {"role": "developer", "content": "Please introduce yourself to the user."} #message from developer to the LLLM
         )
-        await worker.queue_frames([LLMRunFrame()])
+        # await worker.queue_frames([TTSSpeakFrame("Connecting you to a human agent now.")]) #type of DataFrame and if a user interrupts then any pending data frames are discarded so that the new input can be handled immediately
+        await worker.queue_frames([LLMRunFrame()]) #triggers the LLM to speak now intead of waiting for the caller which it normally does
+        # await worker.queue_frames([EndFrame()])   #type of ControlFrame that singal processing boundaries nad configuration changes, also discarded when user interrupts
 
     @transport.event_handler("on_client_disconnected")
     async def on_client_disconnected(transport, client):
-        await runner.cancel()
+        await runner.cancel() #internally sends a CancelFram through pipeline
+
 
     await runner.run()
 
@@ -97,9 +105,42 @@ async def bot(runner_args: RunnerArguments):
     # create_transport auto-detects the telephony provider, builds the matching
     # serializer (here the PlivoFrameSerializer, using PLIVO_AUTH_ID / PLIVO_AUTH_TOKEN)
     # and sets add_wav_header=False, with audio in and out enabled.
-    transport = await create_transport(runner_args)
+    
+    #parse_telephony_websockets = reads the first messages Plivo sends and returns the provider type and the call data
+    #PlivoFrameSerializer = translator between Plivo JSON messages and Pipeca'ts frames 
+    # FastAPIWebsocketParam = transport settings + which serializer to use 
+    # FastAPIWebsocketTransport = the transport itself which moves bytes over teh WebScoket adn turns them into frames with help from the Serializer
+    
+    #raw websocket arguments are passed in /ws, and it is available as runner_args.websocket
+    
+    
+    websocket = runner_args.websocket
+    #https://docs.pipecat.ai/pipecat/telephony/plivo-websockets --> WebSocket Parsing
+    
+    transport_type, call_data = await parse_telephony_websocket(websocket)
+    
+    stream_id = call_data["stream_id"]
+    call_id = call_data["call_id"]  # Plivo's CallUUID
+    
+    serializer = PlivoFrameSerializer(
+        stream_id=stream_id,
+        call_id=call_id,
+        auth_id=os.getenv("PLIVO_AUTH_ID"),
+        auth_token=os.getenv("PLIVO_AUTH_TOKEN"),
+        params=PlivoFrameSerializer.InputParams(auto_hang_up=False), #this the main difference where we are using our own Serializer that doesn't auto_hang when the first leg ends, allows for a handoff
+    )
+    
+    transport = FastAPIWebsocketTransport(
+        websocket=websocket,
+        params=FastAPIWebsocketParams(
+            audio_in_enabled=True,
+            audio_out_enabled=True,
+            add_wav_header=False,
+            serializer=serializer
+        ),
+    )
 
-    await run_bot(transport, runner_args.handle_sigint)
+    await run_bot(transport, runner_args.handle_sigint) 
 
 
 if __name__ == "__main__":
