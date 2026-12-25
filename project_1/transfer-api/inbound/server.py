@@ -128,11 +128,26 @@ async def start_call(
         {websocket_url}
     </Stream>
 
-   <Dial callerId="{plivo_num}" timeout="30" action="https://{host}/dial-action" callbackUrl="https://{host}/dial-events" callbackMethod="POST">
-        <Number>{human_num}</Number>
-    </Dial>
+   
 </Response>"""
     print(f"Generated XML: {xml}")
+    return Response(content=xml, media_type="application/xml")
+
+@app.post("/transfer-xml")
+async def transfer_xml(request: Request): #you get the raw websocket data same as start_call
+    host = request.headers.get("host")
+    
+    plivo_num=os.getenv("PLIVO_PHONE_NUMBER")
+    human_num=os.getenv("HUMAN_PHONE_NUMBER")
+    
+    
+    xml = f"""<?xml version="1.0" encoding="UTF-8"?>
+    <Response>
+        <Speak>Transfering your call now.</Speak>
+        <Dial callerId="{plivo_num}" timeout="30" action="https://{host}/dial-action" callbackUrl="https://{host}/dial-events" callbackMethod="POST">
+            <Number>{human_num}</Number>
+        </Dial>
+    </Response>"""
     return Response(content=xml, media_type="application/xml")
 
 @app.get("/fake-human")
