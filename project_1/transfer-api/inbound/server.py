@@ -127,6 +127,7 @@ async def start_call(
     <Stream bidirectional="true" keepCallAlive="true" contentType="audio/x-mulaw;rate=8000">
         {websocket_url}
     </Stream>
+    <Wait length="10"/>
     <Speak> The stream has ended.</Speak>
    
 </Response>"""
