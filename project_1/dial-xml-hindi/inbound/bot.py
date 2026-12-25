@@ -45,20 +45,29 @@ async def run_bot(transport: BaseTransport, handle_sigint: bool):
                 "You are an call center provider in an audio call."
                 "Your output will be converted to audio so don't include special characters in your answers. "
                 "Respond to what the customer said in a short sentence."
-                "If the caller asks to speak to a human, a person or an agent, call the transfer_to_human function. "
+                "If the caller asks to speak to a human, a person or an agent, in either English or Hindi, call the transfer_to_human function. "
+                 "Always reply in Hindi, using Devanagari script."
             ),
         ),
     )
 
-    stt = DeepgramSTTService(api_key=os.getenv("DEEPGRAM_API_KEY"))
-
-    tts = PlivoTTSService(
-        auth_id=os.environ["PLIVO_AUTH_ID"],
-        auth_token=os.environ["PLIVO_AUTH_TOKEN"],
-        settings=PlivoTTSService.Settings(
-            voice="lC7qzMoRE7SSjaNCVeff", #inherited basic voice, 
+    stt = DeepgramSTTService( #change the STT so that it can understand Hinglish and isn't trying to hear English words in Hindi sentences
+        api_key=os.getenv("DEEPGRAM_API_KEY"), #https://docs.pipecat.ai/api-reference/server/services/stt/deepgram 
+        settings=DeepgramSTTService.Settings(
+            model="nove-3",
+            language="multi", 
+            language_hint=["hi", "en"]
         ),
     )
+
+    tts = PlivoTTSService(
+            auth_id=os.environ["PLIVO_AUTH_ID"],
+            auth_token=os.environ["PLIVO_AUTH_TOKEN"],
+            settings=PlivoTTSService.Settings(
+                language="hi",
+                voice="6uWzc4xFj31t4jNJUaED",  #changed to Hindi voice Meera
+            ),
+        )
      
     transfer_function = FunctionSchema( #https://reference-server.pipecat.ai/en/latest/api/pipecat.adapters.llm.schemas.function_schema.html#pipecat.adapters.llm.schemas.function_schema.FunctionSchema
         name="transfer_to_human", #what the LLM calls it
