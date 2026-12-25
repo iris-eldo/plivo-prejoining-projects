@@ -101,21 +101,26 @@ async def run_bot(transport: BaseTransport, handle_sigint: bool, call_id:str): #
         auth_token = os.getenv("PLIVO_AUTH_TOKEN")
         public_host = os.getenv("PUBLIC_HOST")
         
-        url = f"https://api.plivo.com/v1/Account/{auth_id}/Call/{call_id}/"
-        data = {
-            "legs": "aleg",
-            "aleg_url": f"https://{public_host}/transfer-xml", #where plivo fetches the new XM 
-            "aleg_method": "POST",
+        plivo_num = os.getenv("PLIVO_PHONE_NUMBER")
+        human_num = os.getenv("HUMAN_PHONE_NUMBER")
+
+        #https://www.plivo.com/docs/voice/api/multiparty-calls
+        url = f"https://api.plivo.com/v1/Account/{auth_id}/MultiPartyCall/name_call-{call_id}/Participant/"
+        participant = {
+            "role": "agent",
+            "from": plivo_num,
+            "to": human_num,
+            "end_mpc_on_exit": True, #ensures that when the human hangs up the room closes 
         }
-        
-        #https://docs.aiohttp.org/en/stable/client_quickstart.html
+        transfer_url = f"https://api.plivo.com/v1/Account/{auth_id}/Call/{call_id}/"
+        transfer_data = {"legs": "aleg", "aleg_url": f"https://{public_host}/transfer-xml", "aleg_method": "POST"}
+
+        #https://www.plivo.com/docs/voice/api/calls --> transfer a call
         async with aiohttp.ClientSession() as session: #opens a session -> connection manager for making HTTP requests#closes by itself when the block ends
-            async with session.post(  #asks Plivo to do something by sending POST
-                url, 
-                auth=aiohttp.BasicAuth(auth_id, auth_token),  #logs me into Plivo
-                json=data, #data dictionary defined above
-            )as resp:
-                print(f"TRANSFER_API status={resp.status} body={await resp.text()}")
+            async with session.post(transfer_url, auth=aiohttp.BasicAuth(auth_id, auth_token), json=transfer_data) as resp:
+                print(f"TRANSFER_API status={resp.status}")
+            async with session.post(url, auth=aiohttp.BasicAuth(auth_id, auth_token), json=participant) as resp:
+                print(f"ADD_PARTICIPANT status={resp.status}")
             await worker.queue_frames([EndFrame()])
         
         

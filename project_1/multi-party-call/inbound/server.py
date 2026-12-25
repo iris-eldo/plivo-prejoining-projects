@@ -136,17 +136,19 @@ async def start_call(
 @app.post("/transfer-xml")
 async def transfer_xml(request: Request): #you get the raw websocket data same as start_call
     host = request.headers.get("host")
+    form = await request.form()          
     
-    plivo_num=os.getenv("PLIVO_PHONE_NUMBER")
-    human_num=os.getenv("HUMAN_PHONE_NUMBER")
     
+    #https://www.plivo.com/docs/voice/xml/multiparty-call
+    #call_uuid is the room's name and it must be unique
+    #we're defining the role as customer
+    #endMCP on Exit closes the room if the caller hangs up 
+    call_uuid = form.get("CallUUID")
     
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>
-    <Response>
+    <Response> 
         <Speak>Transferring your call now.</Speak>
-        <Dial callerId="{plivo_num}" timeout="30" action="https://{host}/dial-action" callbackUrl="https://{host}/dial-events" callbackMethod="POST">
-            <Number>{human_num}</Number>
-        </Dial>
+        <MultiPartyCall role="customer" stayAlone="true" endMpcOnExit="true" statusCallbackUrl="https://{host}/mpc-events" statusCallbackEvents="mpc-state-changes,participant-state-changes">call-{call_uuid}</MultiPartyCall>
     </Response>"""
     return Response(content=xml, media_type="application/xml")
 
@@ -201,6 +203,7 @@ async def fakehuman(
 
     # Get request host and construct WebSocket URL with body data
     host = request.headers.get("host")
+    
     if not host:
         raise HTTPException(status_code=400, detail="Unable to determine server host")
 
@@ -218,12 +221,17 @@ async def fakehuman(
     print(f"Generated XML: {xml}")
     return Response(content=xml, media_type="application/xml")
 
+@app.post("/mpc-events")
+async def mpc_events(request: Request):
+    form = await request.form()
+    # print(f"MPC_EVENT {dict(form)}") #prints every field plivo sends
+    return Response()
 
 @app.post("/dial-action")
 async def dial_action(
     request : Request # tells API to give you the full request object
 ):    
-    form = await request.form() # form data converted into dictionary-like object, and wait for this to finish 
+   
     
     status = form.get("DialStatus") #the Dial Action URL Parameters defined in https://www.plivo.com/docs/voice/xml/routing
     rang = form.get("DialRingStatus")
