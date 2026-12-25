@@ -54,7 +54,7 @@ async def run_bot(transport: BaseTransport, handle_sigint: bool):
     stt = DeepgramSTTService( #change the STT so that it can understand Hinglish and isn't trying to hear English words in Hindi sentences
         api_key=os.getenv("DEEPGRAM_API_KEY"), #https://docs.pipecat.ai/api-reference/server/services/stt/deepgram 
         settings=DeepgramSTTService.Settings(
-            model="nove-3",
+            model="nova-3",
             language="multi", 
             language_hint=["hi", "en"]
         ),
@@ -107,7 +107,7 @@ async def run_bot(transport: BaseTransport, handle_sigint: bool):
         )
 
    
-        await worker.queue_frames([TTSSpeakFrame("Connecting you to a human agent now.")]) #type of DataFrame and if a user interrupts then any pending data frames are discarded so that the new input can be handled immediately. Skips the LLM and goes straight into Koyal TTS
+        await worker.queue_frames([TTSSpeakFrame("मैं आपको अभी एक एजेंट से जोड़ रहा हूँ")]) #type of DataFrame and if a user interrupts then any pending data frames are discarded so that the new input can be handled immediately. Skips the LLM and goes straight into Koyal TTS
         await worker.queue_frames([EndFrame()])   #type of ControlFrame that singal processing boundaries nad configuration changes
     
     llm.register_function("transfer_to_human", transfer_to_human) #runs once when the bot start. connection between gemini and code. hwen LLM calls "transfer_to_human" call this funciton
